@@ -17,3 +17,4 @@ scans/reports/*.json
 .DS_Store
 .vscode/
 .idea/
+scans/reports/*.pdf
