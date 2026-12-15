@@ -1,63 +1,98 @@
 #!/usr/bin/env python3
 
-import time
+import os
 import sys
+import time
+import json
 from zapv2 import ZAPv2
 
-ZAP_API_KEY = "SECUREKEY123"
-ZAP_URL = "http://127.0.0.1:8090"
-TARGET = "http://testphp.vulnweb.com"
+ZAP_API_KEY = os.getenv("ZAP_API_KEY", "SECUREKEY123")
+ZAP_URL = os.getenv("ZAP_URL", "http://127.0.0.1:8090")
+TARGET = os.getenv("TARGET_URL")
 
-print("[*] Initializing ZAP baseline client")
-zap = ZAPv2(apikey=ZAP_API_KEY, proxies={'http': ZAP_URL, 'https': ZAP_URL})
+if not TARGET:
+    print("❌ TARGET_URL is not set")
+    sys.exit(1)
 
-# Step 1 — Access target (required for passive scan)
+print(f"[*] Target: {TARGET}")
+print(f"[*] ZAP: {ZAP_URL}")
+
+zap = ZAPv2(
+    apikey=ZAP_API_KEY,
+    proxies={
+        "http": ZAP_URL,
+        "https": ZAP_URL,
+    },
+)
+
+# ------------------------------------------------------------
+# Access target
+# ------------------------------------------------------------
 print("[*] Accessing target")
 zap.urlopen(TARGET)
 time.sleep(2)
 
-# Step 2 — Spider only (NO active scan)
-print("[*] Starting spider (baseline mode)")
+# ------------------------------------------------------------
+# Spider
+# ------------------------------------------------------------
+print("[*] Starting baseline spider")
 scan_id = zap.spider.scan(TARGET)
 
 while int(zap.spider.status(scan_id)) < 100:
-    print(f"Spider progress: {zap.spider.status(scan_id)}%")
+    status = zap.spider.status(scan_id)
+    print(f"Spider progress: {status}%")
     time.sleep(2)
 
 print("[*] Spider completed")
 
-# Step 3 — Wait for passive scan to finish
+# ------------------------------------------------------------
+# Passive scan
+# ------------------------------------------------------------
 print("[*] Waiting for passive scan")
+
 while int(zap.pscan.records_to_scan) > 0:
-    print(f"Passive scan records remaining: {zap.pscan.records_to_scan}")
+    remaining = zap.pscan.records_to_scan
+    print(f"Passive scan records remaining: {remaining}")
     time.sleep(2)
 
 print("[*] Passive scan completed")
 
-# Step 4 — Evaluate alerts (High/Critical only)
+# ------------------------------------------------------------
+# Alerts
+# ------------------------------------------------------------
 alerts = zap.core.alerts(baseurl=TARGET)
 
-high_risk = [
-    a for a in alerts
-    if a.get("risk") in ("High", "Critical")
+high_critical = [
+    alert for alert in alerts
+    if alert.get("risk") in ("High", "Critical")
 ]
 
 print(f"Total alerts found: {len(alerts)}")
-print(f"High/Critical alerts: {len(high_risk)}")
+print(f"High/Critical alerts: {len(high_critical)}")
 
-# Step 5 — Gate decision
-if high_risk:
-    print("❌ SECURITY GATE FAILED (Baseline)")
-    for a in high_risk:
-        print(f"- {a['alert']} ({a['risk']})")
-    sys.exit(1)
-else:
-    print("✅ SECURITY GATE PASSED (Baseline)")
-    sys.exit(0)
-print("[*] Writing reports")
+# ------------------------------------------------------------
+# Reports
+# ------------------------------------------------------------
+os.makedirs("scans/reports", exist_ok=True)
 
-with open("zap-alerts.json", "w") as f:
-    f.write(str(alerts))
+with open("scans/reports/zap-alerts.json", "w") as f:
+    json.dump(alerts, f, indent=2)
 
-with open("zap-report.html", "w", encoding="utf-8") as f:
+with open("scans/reports/zap-report.html", "w", encoding="utf-8") as f:
     f.write(zap.core.htmlreport())
+
+print("[+] Reports generated:")
+print("    scans/reports/zap-report.html")
+print("    scans/reports/zap-alerts.json")
+
+# ------------------------------------------------------------
+# Security Gate
+# ------------------------------------------------------------
+if high_critical:
+    print("❌ SECURITY GATE FAILED")
+    for alert in high_critical:
+        print(f"- {alert['alert']} ({alert['risk']})")
+    sys.exit(1)
+
+print("✅ SECURITY GATE PASSED")
+sys.exit(0)

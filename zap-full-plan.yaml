@@ -1,0 +1,90 @@
+env:
+  contexts:
+    - name: "target-app"
+      urls:
+        - "${TARGET_URL}"
+      includePaths:
+        - "${TARGET_URL}.*"
+      excludePaths:
+        - ".*logout.*"
+        - ".*signout.*"
+        - ".*\\.css.*"
+        - ".*\\.png.*"
+        - ".*\\.jpg.*"
+        - ".*\\.woff2.*"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+
+  # 1. Standard HTML/Link Spider
+  - type: spider
+    parameters:
+      context: "target-app"
+      url: "${TARGET_URL}"
+      maxDuration: 5
+      maxDepth: 5
+
+  # 2A. Import OpenAPI / Swagger Schema (via URL or local file)
+  - type: openapi
+    enabled: ${ENABLE_OPENAPI}
+    parameters:
+      apiUrl: "${OPENAPI_URL}"
+      apiFile: "${OPENAPI_FILE}"
+      targetUrl: "${TARGET_URL}"
+      context: "target-app"
+
+  # 2B. Import Postman Collection (JSON v2.0 / v2.1)
+  - type: postman
+    enabled: ${ENABLE_POSTMAN}
+    parameters:
+      collectionFile: "${POSTMAN_FILE}"
+      collectionUrl: "${POSTMAN_URL}"
+
+  # 2C. Import Plain URL Seed List (seeds/api_endpoints.txt)
+  - type: import
+    enabled: ${ENABLE_SEED_FILE}
+    parameters:
+      type: "url"
+      fileName: "/zap/wrk/api_endpoints.txt"
+
+  # 3. Drain passive scanner queue
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  # 4. Active Fuzzing across all discovered & imported API routes
+  - type: activeScan
+    parameters:
+      context: "target-app"
+      policy: "Default Policy"
+      maxRuleDurationInMins: 1
+      maxScanDurationInMins: 10
+      threadPerHost: 2
+
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "/zap/wrk"
+      reportFile: "full-zap-report.html"
+      reportTitle: "Full DAST Security Report"
+
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "/zap/wrk"
+      reportFile: "full-zap-alerts.json"
+
+  - type: exitStatus
+    parameters:
+      errorLevel: "High"
+      warnLevel: "Medium"
+      okExitValue: 0
+      errorExitValue: 1
+      warnExitValue: 0

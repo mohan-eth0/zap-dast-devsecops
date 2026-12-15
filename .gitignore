@@ -1,31 +1,19 @@
-# Python
+# Python virtual environment & cache
+zap-env/
+venv/
 __pycache__/
-*.pyc
-zap-env/
+*.py[cod]
 
-# ZAP outputs
-zap-report.html
-zap-alerts.json
-
-# OS noise
-.DS_Store
-
-*.tgz
-
-# Virtual environment
-zap-env/
-
-# Environment files
+# Local secrets & credentials
 .env
+*.env.local
 
-# Reports
-scans/reports/
-*.pdf
-*.json
+# Generated scan reports & temporary rendered plans
+scans/reports/*.html
+scans/reports/*.json
+/tmp/zap-rendered-plan.yaml
 
-# Python
-__pycache__/
-*.pyc
-
-# Logs
-*.log
+# OS / Editor files
+.DS_Store
+.vscode/
+.idea/
